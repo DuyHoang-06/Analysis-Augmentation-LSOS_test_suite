@@ -1,21 +1,13 @@
 import unittest
 from unittest.mock import Mock, patch
 
-# Class chứa hàm dispatch
 from django.contrib.auth.views import LoginView
-from django.http import HttpResponseRedirect
+from django.http import HttpRequest, HttpResponse
 
 
 class TestDispatch(unittest.TestCase):
     """
-    Test suite để bao phủ 100% hàm:
-        def dispatch(self, request, *args, **kwargs):
-            if self.redirect_authenticated_user and self.request.user.is_authenticated:
-                redirect_to = self.get_success_url()
-                if redirect_to == self.request.path:
-                    raise ValueError(...)
-                return HttpResponseRedirect(redirect_to)
-            return super().dispatch(request, *args, **kwargs)
+    Test suite bao phủ hàm dispatch() của LoginView.
     """
 
     def setUp(self):
@@ -24,85 +16,99 @@ class TestDispatch(unittest.TestCase):
 
     def _build_request(self, is_authenticated=True, path="/login/"):
         """
-        Helper tạo mock request + user
+        Tạo HttpRequest thật để tương thích với các Django decorator.
         """
-        request = Mock()
+        request = HttpRequest()
+
         user = Mock()
         user.is_authenticated = is_authenticated
 
         request.user = user
         request.path = path
+        request.method = "GET"
+
         return request
 
     @patch("django.contrib.auth.views.HttpResponseRedirect")
-    def test_dispatch_happy_path_redirect_authenticated_user(self, mock_redirect):
+    def test_dispatch_happy_path_redirect_authenticated_user(
+        self,
+        mock_redirect
+    ):
         """
         Happy Path:
-        - User đã đăng nhập
-        - redirect_authenticated_user = True
-        - get_success_url trả về URL khác path
-        => Trả về HttpResponseRedirect
+        User đã đăng nhập và được redirect tới URL khác path hiện tại.
         """
-        request = self._build_request(is_authenticated=True, path="/login/")
-        self.view.request = request
+        request = self._build_request(
+            is_authenticated=True,
+            path="/login/"
+        )
 
-        # Mock success URL
+        self.view.request = request
         self.view.get_success_url = Mock(return_value="/home/")
 
         response = self.view.dispatch(request)
 
-        self.assertTrue(mock_redirect.called)
         mock_redirect.assert_called_once_with("/home/")
 
     def test_dispatch_redirect_loop_raises_error(self):
         """
         Edge Case:
-        - redirect_to == request.path
-        => raise ValueError (loop redirect)
+        Nếu success URL trùng với request.path thì phải raise ValueError.
         """
-        request = self._build_request(is_authenticated=True, path="/login/")
-        self.view.request = request
+        request = self._build_request(
+            is_authenticated=True,
+            path="/login/"
+        )
 
-        # Gây loop
+        self.view.request = request
         self.view.get_success_url = Mock(return_value="/login/")
 
         with self.assertRaises(ValueError):
             self.view.dispatch(request)
 
-    @patch("django.views.generic.base.View.dispatch")
-    def test_dispatch_user_not_authenticated_calls_super(self, mock_super_dispatch):
+    @patch("django.views.generic.edit.ProcessFormView.dispatch")
+    def test_dispatch_user_not_authenticated_calls_super(
+        self,
+        mock_super_dispatch
+    ):
         """
         Edge Case:
-        - User chưa đăng nhập
-        => gọi super().dispatch
+        User chưa đăng nhập thì gọi super().dispatch().
         """
         request = self._build_request(is_authenticated=False)
+
         self.view.request = request
 
-        mock_super_dispatch.return_value = "super_response"
+        mock_response = HttpResponse("super_response")
+        mock_super_dispatch.return_value = mock_response
 
         response = self.view.dispatch(request)
 
-        self.assertEqual(response, "super_response")
+        self.assertIs(response, mock_response)
         mock_super_dispatch.assert_called_once_with(request)
 
-    @patch("django.views.generic.base.View.dispatch")
-    def test_dispatch_redirect_flag_disabled_calls_super(self, mock_super_dispatch):
+    @patch("django.views.generic.edit.ProcessFormView.dispatch")
+    def test_dispatch_redirect_flag_disabled_calls_super(
+        self,
+        mock_super_dispatch
+    ):
         """
         Edge Case:
-        - redirect_authenticated_user = False
-        => luôn đi vào super().dispatch
+        redirect_authenticated_user = False
+        thì gọi super().dispatch().
         """
         self.view.redirect_authenticated_user = False
 
         request = self._build_request(is_authenticated=True)
+
         self.view.request = request
 
-        mock_super_dispatch.return_value = "super_response"
+        mock_response = HttpResponse("super_response")
+        mock_super_dispatch.return_value = mock_response
 
         response = self.view.dispatch(request)
 
-        self.assertEqual(response, "super_response")
+        self.assertIs(response, mock_response)
         mock_super_dispatch.assert_called_once_with(request)
 
 

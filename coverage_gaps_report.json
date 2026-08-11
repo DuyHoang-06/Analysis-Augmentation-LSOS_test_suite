@@ -3,14 +3,14 @@
   "node_coverage_percent": 30.77,
   "total_gaps": 9,
   "untested_functions": [
+    "get_form_kwargs",
+    "get_redirect_url",
     "get_form_class",
     "get_context_data",
-    "get_redirect_url",
-    "get_user",
     "get_success_url",
-    "get_form_kwargs",
     "dispatch",
     "form_valid",
+    "get_user",
     "get_success_url_allowed_hosts"
   ]
 }
